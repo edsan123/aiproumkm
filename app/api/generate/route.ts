@@ -12,38 +12,38 @@ export async function POST(request: Request) {
       );
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
       return NextResponse.json(
-        { error: "OPENAI_API_KEY belum tersedia." },
+        { error: "GEMINI_API_KEY belum tersedia." },
         { status: 500 }
       );
     }
 
     const response = await fetch(
-      "https://api.openai.com/v1/chat/completions",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
+          "x-goog-api-key": apiKey
         },
         body: JSON.stringify({
-          model: "gpt-4.1-mini",
-          messages: [
-            {
-              role: "system",
-              content:
-                "Anda adalah ahli pembuat landing page profesional. Buat landing page bisnis dalam HTML lengkap, menarik, responsif, menggunakan CSS internal. Sertakan headline, deskripsi, layanan, keunggulan, dan CTA. Kembalikan hanya kode HTML tanpa markdown.",
-            },
-            {
-              role: "user",
-              content: prompt,
-            },
-          ],
-          temperature: 0.7,
-        }),
+          systemInstruction: {
+            parts: [{
+              text: "Anda adalah ahli pembuat landing page profesional. Buat landing page bisnis dalam HTML lengkap, responsif, menarik, menggunakan CSS internal. Sertakan headline, deskripsi, layanan, keunggulan, dan CTA. Kembalikan hanya kode HTML tanpa markdown."
+            }]
+          },
+          contents: [{
+            role: "user",
+            parts: [{ text: prompt }]
+          }],
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 8192
+          }
+        })
       }
     );
 
@@ -51,15 +51,14 @@ export async function POST(request: Request) {
 
     if (!response.ok) {
       return NextResponse.json(
-        {
-          error:
-            data.error?.message || "Gagal menghubungi OpenAI API.",
-        },
+        { error: data.error?.message || "Gagal menghubungi Gemini API." },
         { status: response.status }
       );
     }
 
-    const html = data.choices?.[0]?.message?.content;
+    const html = data.candidates?.[0]?.content?.parts
+      ?.map((part: { text?: string }) => part.text || "")
+      .join("");
 
     if (!html) {
       return NextResponse.json(
@@ -70,11 +69,11 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       html,
-      result: html,
-      success: true,
+      success: true
     });
+
   } catch (error) {
-    console.error("Generate API error:", error);
+    console.error("Gemini API Error:", error);
 
     return NextResponse.json(
       { error: "Terjadi kesalahan pada server." },
