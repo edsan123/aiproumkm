@@ -111,14 +111,14 @@ function openInNewTab() {
           )}
         </div>
 
-        {result && (
-          <>
-          ( <button
-  onClick={openInNewTab}
-  className="mb-4 rounded-lg bg-emerald-500 px-6 py-3 font-bold text-white hover:bg-emerald-600"
->
-  Buka Landing Page di Tab Baru ↗
-</button>
+      {result && (
+  <>
+    <button
+      onClick={openInNewTab}
+      className="mb-4 rounded-lg bg-emerald-500 px-6 py-3 font-bold text-white hover:bg-emerald-600"
+    >
+      Buka Landing Page di Tab Baru ↗
+    </button>
           <div className="mt-12">
             <h3 className="mb-4 text-2xl font-bold">
               Hasil Landing Page Anda
@@ -130,9 +130,9 @@ function openInNewTab() {
               sandbox=""
               className="h-[800px] w-full rounded-xl border border-slate-700 bg-white"
             />
-          </div>
-            </>
-        )}
+            </div>
+  </>
+)}
       </section>
 
       <footer className="border-t border-slate-800 py-6 text-center text-sm text-slate-500">
