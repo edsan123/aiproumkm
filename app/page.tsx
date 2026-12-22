@@ -111,7 +111,9 @@ function openInNewTab() {
           )}
         </div>
 
-        {result && ( <button
+        {result &&
+          <>
+          ( <button
   onClick={openInNewTab}
   className="mb-4 rounded-lg bg-emerald-500 px-6 py-3 font-bold text-white hover:bg-emerald-600"
 >
@@ -129,6 +131,7 @@ function openInNewTab() {
               className="h-[800px] w-full rounded-xl border border-slate-700 bg-white"
             />
           </div>
+            </>
         )}
       </section>
 
