@@ -111,27 +111,31 @@ function openInNewTab() {
           )}
         </div>
 
-      {result && (
-  <>
+     
+{result && (
+  <div className="mt-12">
+
     <button
       onClick={openInNewTab}
       className="mb-4 rounded-lg bg-emerald-500 px-6 py-3 font-bold text-white hover:bg-emerald-600"
     >
       Buka Landing Page di Tab Baru ↗
     </button>
-          <div className="mt-12">
-            <h3 className="mb-4 text-2xl font-bold">
-              Hasil Landing Page Anda
-            </h3>
 
-            <iframe
-              title="Preview Landing Page"
-              srcDoc={result}
-              sandbox=""
-              className="h-[800px] w-full rounded-xl border border-slate-700 bg-white"
-            />
-            </div>
-  </>
+    <h3 className="mb-4 text-2xl font-bold">
+      Hasil Landing Page Anda
+    </h3>
+
+    <iframe
+      title="Preview Landing Page"
+      srcDoc={result}
+      sandbox=""
+      className="h-[800px] w-full rounded-xl border border-slate-700 bg-white"
+    />
+
+  </div>
+)}
+
 )}
       </section>
 
