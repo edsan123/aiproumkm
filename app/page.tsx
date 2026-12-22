@@ -14,7 +14,15 @@ export default function Home() {
       setError("Silakan masukkan deskripsi produk atau bisnis Anda.");
       return;
     }
+function openInNewTab() {
+  const blob = new Blob([result], {
+    type: "text/html;charset=utf-8"
+  });
 
+  const url = URL.createObjectURL(blob);
+
+  window.open(url, "_blank");
+}
     setLoading(true);
     setError("");
     setResult("");
@@ -103,7 +111,12 @@ export default function Home() {
           )}
         </div>
 
-        {result && (
+        {result && ( <button
+  onClick={openInNewTab}
+  className="mb-4 rounded-lg bg-emerald-500 px-6 py-3 font-bold text-white hover:bg-emerald-600"
+>
+  Buka Landing Page di Tab Baru ↗
+</button>
           <div className="mt-12">
             <h3 className="mb-4 text-2xl font-bold">
               Hasil Landing Page Anda
