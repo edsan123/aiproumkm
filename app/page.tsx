@@ -9,20 +9,27 @@ export default function Home() {
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
 
+  // Membuka hasil landing page di tab baru
+  function openInNewTab() {
+    if (!result) return;
+
+    const blob = new Blob([result], {
+      type: "text/html;charset=utf-8",
+    });
+
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank", "noopener,noreferrer");
+
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  // Membuat landing page menggunakan AI Gemini
   async function generateLandingPage() {
     if (!prompt.trim()) {
       setError("Silakan masukkan deskripsi produk atau bisnis Anda.");
       return;
     }
-function openInNewTab() {
-  const blob = new Blob([result], {
-    type: "text/html;charset=utf-8"
-  });
 
-  const url = URL.createObjectURL(blob);
-
-  window.open(url, "_blank");
-}
     setLoading(true);
     setError("");
     setResult("");
@@ -40,6 +47,10 @@ function openInNewTab() {
 
       if (!response.ok) {
         throw new Error(data.error || "Gagal membuat landing page.");
+      }
+
+      if (!data.html) {
+        throw new Error("AI tidak menghasilkan landing page.");
       }
 
       setResult(data.html);
@@ -75,7 +86,9 @@ function openInNewTab() {
 
           <h2 className="mt-8 text-4xl font-bold leading-tight md:text-5xl">
             Buat Landing Page Bisnis Anda
-            <span className="text-emerald-400"> Dalam Hitungan Menit</span>
+            <span className="text-emerald-400">
+              {" "}Dalam Hitungan Menit
+            </span>
           </h2>
 
           <p className="mx-auto mt-5 max-w-2xl text-slate-400">
@@ -107,36 +120,33 @@ function openInNewTab() {
           </button>
 
           {error && (
-            <p className="mt-4 text-sm text-red-400">{error}</p>
+            <p className="mt-4 text-sm text-red-400">
+              {error}
+            </p>
           )}
         </div>
 
-     
-{result && (
-  <div className="mt-12">
+        {result && (
+          <div className="mt-12">
+            <button
+              onClick={openInNewTab}
+              className="mb-4 rounded-lg bg-emerald-500 px-6 py-3 font-bold text-white hover:bg-emerald-600"
+            >
+              Buka Landing Page di Tab Baru ↗
+            </button>
 
-    <button
-      onClick={openInNewTab}
-      className="mb-4 rounded-lg bg-emerald-500 px-6 py-3 font-bold text-white hover:bg-emerald-600"
-    >
-      Buka Landing Page di Tab Baru ↗
-    </button>
+            <h3 className="mb-4 text-2xl font-bold">
+              Hasil Landing Page Anda
+            </h3>
 
-    <h3 className="mb-4 text-2xl font-bold">
-      Hasil Landing Page Anda
-    </h3>
-
-    <iframe
-      title="Preview Landing Page"
-      srcDoc={result}
-      sandbox=""
-      className="h-[800px] w-full rounded-xl border border-slate-700 bg-white"
-    />
-
-  </div>
-)}
-
-)}
+            <iframe
+              title="Preview Landing Page"
+              srcDoc={result}
+              sandbox=""
+              className="h-[800px] w-full rounded-xl border border-slate-700 bg-white"
+            />
+          </div>
+        )}
       </section>
 
       <footer className="border-t border-slate-800 py-6 text-center text-sm text-slate-500">
