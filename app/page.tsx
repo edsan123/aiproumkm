@@ -111,7 +111,7 @@ function openInNewTab() {
           )}
         </div>
 
-        {result &&
+        {result && (
           <>
           ( <button
   onClick={openInNewTab}
