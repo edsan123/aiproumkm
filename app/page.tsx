@@ -171,18 +171,29 @@ export default function Home() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function openInNewTab() {
-    if (!result) return;
-
-    const blob = new Blob([result], {
-      type: "text/html;charset=utf-8",
-    });
-
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank", "noopener,noreferrer");
-
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+ 
+function openInNewTab() {
+  if (!result) {
+    setError("Belum ada landing page yang dihasilkan.");
+    return;
   }
+
+  const newWindow = window.open("", "_blank");
+
+  if (!newWindow) {
+    setError(
+      "Tab baru diblokir browser. Izinkan pop-up untuk AiProUMKM."
+    );
+    return;
+  }
+
+  newWindow.opener = null;
+
+  newWindow.document.open();
+  newWindow.document.write(result);
+  newWindow.document.close();
+}
+
 
   return (
     <main className="min-h-screen bg-slate-950 text-white">
