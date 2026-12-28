@@ -172,20 +172,26 @@ export default function Home() {
   }
 
  
+
 function openInNewTab() {
   if (!result) {
     setError("Belum ada landing page yang dihasilkan.");
     return;
   }
 
-  const newWindow = window.open("", "_blank");
+  try {
+    localStorage.setItem("aiproumkm_preview_html", result);
 
-  if (!newWindow) {
-    setError(
-      "Tab baru diblokir browser. Izinkan pop-up untuk AiProUMKM."
-    );
-    return;
+    const newTab = window.open("/preview", "_blank");
+
+    if (!newTab) {
+      setError("Popup diblokir. Izinkan popup untuk AiProUMKM.");
+    }
+  } catch {
+    setError("Gagal menyimpan preview.");
   }
+}
+
 
   newWindow.opener = null;
 
