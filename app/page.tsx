@@ -6,113 +6,102 @@ import { useState } from "react";
 type UploadedImage = {
   name: string;
   dataUrl: string;
-  mimeType: string;
 };
-
-async function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error("Gagal membaca gambar."));
-    reader.readAsDataURL(blob);
-  });
-}
-
-// Kompres gambar menjadi WebP agar lebih ringan
-async function compressImage(file: File): Promise<UploadedImage> {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-    throw new Error("Gunakan gambar JPG, PNG, atau WEBP.");
-  }
-
-  if (file.size > 10 * 1024 * 1024) {
-    throw new Error("Ukuran gambar maksimal 10 MB sebelum kompresi.");
-  }
-
-  const bitmap = await createImageBitmap(file);
-
-  const scale = Math.min(
-    1,
-    1200 / Math.max(bitmap.width, bitmap.height)
-  );
-
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-
-  const context = canvas.getContext("2d");
-
-  if (!context) {
-    bitmap.close();
-    throw new Error("Tidak dapat memproses gambar.");
-  }
-
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-
-  let compressedBlob: Blob | null = null;
-
-  for (const quality of [0.82, 0.72, 0.62, 0.52]) {
-    compressedBlob = await new Promise((resolve) => {
-      canvas.toBlob(resolve, "image/webp", quality);
-    });
-
-    if (compressedBlob && compressedBlob.size <= 450 * 1024) {
-      break;
-    }
-  }
-
-  if (!compressedBlob || compressedBlob.size > 450 * 1024) {
-    throw new Error("Gambar terlalu besar. Coba gambar yang lebih kecil.");
-  }
-
-  return {
-    name: file.name,
-    dataUrl: await blobToDataUrl(compressedBlob),
-    mimeType: "image/webp",
-  };
-}
 
 export default function Home() {
   const [prompt, setPrompt] = useState("");
+  const [images, setImages] = useState<UploadedImage[]>([]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
-  const [images, setImages] = useState<UploadedImage[]>([]);
 
-  async function handleImageChange(files: FileList | null) {
-    if (!files || files.length === 0) return;
+  // Kompres gambar agar proses upload lebih ringan
+  async function compressImage(file: File): Promise<string> {
+    const bitmap = await createImageBitmap(file);
 
-    const selected = Array.from(files);
+    const maxSize = 1200;
+    const scale = Math.min(
+      1,
+      maxSize / Math.max(bitmap.width, bitmap.height)
+    );
 
-    if (images.length + selected.length > 5) {
-      setError("Maksimal 5 gambar. Hapus gambar sebelumnya jika ingin mengganti.");
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+
+    const ctx = canvas.getContext("2d");
+
+    if (!ctx) {
+      bitmap.close();
+      throw new Error("Gagal memproses gambar.");
+    }
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+    bitmap.close();
+
+    return canvas.toDataURL("image/jpeg", 0.75);
+  }
+
+  // Upload maksimal 5 gambar
+  async function handleImages(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const files = Array.from(e.target.files || []);
+
+    if (files.length > 5) {
+      setError("Maksimal upload 5 gambar.");
+      e.target.value = "";
       return;
     }
 
-    setError("");
+    const allowed = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
 
     try {
-      const compressed: UploadedImage[] = [];
+      setError("");
 
-      for (const file of selected) {
-        compressed.push(await compressImage(file));
+      const uploaded: UploadedImage[] = [];
+
+      for (const file of files) {
+        if (!allowed.includes(file.type)) {
+          throw new Error("Format gambar harus JPG, PNG, atau WEBP.");
+        }
+
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error("Ukuran setiap gambar maksimal 10 MB.");
+        }
+
+        const dataUrl = await compressImage(file);
+
+        uploaded.push({
+          name: file.name,
+          dataUrl,
+        });
       }
 
-      setImages((previous) => [...previous, ...compressed]);
+      setImages(uploaded);
+      setResult("");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Gagal mengunggah gambar."
+        err instanceof Error
+          ? err.message
+          : "Gagal mengupload gambar."
       );
     }
+
+    e.target.value = "";
   }
 
-  function removeImage(index: number) {
-    setImages((previous) => previous.filter((_, i) => i !== index));
-  }
-
+  // Membuat landing page dengan Gemini
   async function generateLandingPage() {
     if (!prompt.trim()) {
-      setError("Silakan masukkan deskripsi bisnis Anda.");
+      setError("Silakan isi deskripsi bisnis Anda.");
       return;
     }
 
@@ -128,7 +117,10 @@ export default function Home() {
         },
         body: JSON.stringify({
           prompt,
-          images,
+          images: images.map((image) => ({
+            mimeType: "image/jpeg",
+            data: image.dataUrl.split(",")[1],
+          })),
         }),
       });
 
@@ -138,21 +130,29 @@ export default function Home() {
         throw new Error(data.error || "Gagal membuat landing page.");
       }
 
-      if (!data.html) {
-        throw new Error("AI tidak menghasilkan landing page.");
-      }
+      let html = data.html || "";
 
-      setResult(data.html);
+      // Masukkan gambar ke dalam HTML
+      images.forEach((image, index) => {
+        const placeholder = `{{IMAGE_${index + 1}}}`;
+        html = html.split(placeholder).join(image.dataUrl);
+      });
+
+      setResult(html);
+
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Terjadi kesalahan."
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan."
       );
     } finally {
       setLoading(false);
     }
   }
 
-  function downloadHTML() {
+  // Download satu file HTML dengan gambar tertanam
+  function downloadHtml() {
     if (!result) return;
 
     const blob = new Blob([result], {
@@ -163,7 +163,8 @@ export default function Home() {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "landing-page.html";
+    link.download = "landing-page-aiproumkm.html";
+
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -171,35 +172,28 @@ export default function Home() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
- 
+  // Buka HTML melalui domain Vercel
+  function openInNewTab() {
+    if (!result) return;
 
-function openInNewTab() {
-  if (!result) {
-    setError("Belum ada landing page yang dihasilkan.");
-    return;
+    const form = document.createElement("form");
+
+    form.method = "POST";
+    form.action = "/api/preview";
+    form.target = "_blank";
+
+    const input = document.createElement("input");
+
+    input.type = "hidden";
+    input.name = "html";
+    input.value = result;
+
+    form.appendChild(input);
+    document.body.appendChild(form);
+
+    form.submit();
+    form.remove();
   }
-
-  try {
-    localStorage.setItem("aiproumkm_preview_html", result);
-
-    const newTab = window.open("/preview", "_blank");
-
-    if (!newTab) {
-      setError("Popup diblokir. Izinkan popup untuk AiProUMKM.");
-    }
-  } catch {
-    setError("Gagal menyimpan preview.");
-  }
-}
-
-
-  newWindow.opener = null;
-
-  newWindow.document.open();
-  newWindow.document.write(result);
-  newWindow.document.close();
-}
-
 
   return (
     <main className="min-h-screen bg-slate-950 text-white">
@@ -248,59 +242,43 @@ function openInNewTab() {
             className="min-h-40 w-full rounded-xl border border-slate-700 bg-slate-950 p-4 text-white outline-none focus:border-emerald-500"
           />
 
-          <div className="mt-6">
-            <label className="mb-3 block font-semibold">
-              Upload Gambar Bisnis (Maksimal 5)
-            </label>
+          <label className="mb-3 mt-8 block font-semibold">
+            Upload Gambar Bisnis (Maksimal 5)
+          </label>
 
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              disabled={loading || images.length >= 5}
-              onChange={(e) => {
-                handleImageChange(e.target.files);
-                e.currentTarget.value = "";
-              }}
-              className="block w-full text-sm text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-500 file:px-4 file:py-3 file:font-semibold file:text-white hover:file:bg-emerald-600"
-            />
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            onChange={handleImages}
+            className="w-full text-sm text-slate-300 file:mr-4 file:rounded-lg file:border-0 file:bg-emerald-500 file:px-4 file:py-3 file:font-bold file:text-white"
+          />
 
-            <p className="mt-2 text-xs text-slate-400">
-              JPG, PNG, WEBP. Maksimal 5 gambar.
-              Gambar dikompres otomatis.
-            </p>
+          <p className="mt-2 text-xs text-slate-400">
+            Format JPG, PNG, WEBP. Maksimal 5 gambar.
+            Gambar akan dikompres otomatis.
+          </p>
 
-            {images.length > 0 && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
-                {images.map((image, index) => (
-                  <div key={`${image.name}-${index}`} className="relative">
-                    <img
-                      src={image.dataUrl}
-                      alt={image.name}
-                      className="h-28 w-full rounded-lg border border-slate-700 object-cover"
-                    />
+          <p className="mt-2 text-sm text-emerald-400">
+            {images.length} dari 5 gambar dipilih.
+          </p>
 
-                    <button
-                      type="button"
-                      onClick={() => removeImage(index)}
-                      disabled={loading}
-                      className="absolute right-1 top-1 rounded-full bg-red-600 px-2 py-1 text-xs font-bold text-white"
-                    >
-                      X
-                    </button>
-
-                    <p className="mt-1 truncate text-xs text-slate-400">
-                      {image.name}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <p className="mt-2 text-xs text-emerald-400">
-              {images.length} dari 5 gambar dipilih.
-            </p>
-          </div>
+          {images.length > 0 && (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {images.map((image, index) => (
+                <div key={index}>
+                  <img
+                    src={image.dataUrl}
+                    alt={image.name}
+                    className="h-28 w-full rounded-lg border border-slate-700 object-cover"
+                  />
+                  <p className="mt-1 truncate text-xs text-slate-400">
+                    {image.name}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
 
           <button
             onClick={generateLandingPage}
@@ -317,29 +295,32 @@ function openInNewTab() {
               {error}
             </p>
           )}
+
         </div>
 
         {result && (
           <div className="mt-12">
 
-            <h3 className="mb-4 text-2xl font-bold">
+            <h3 className="mb-5 text-2xl font-bold">
               Hasil Landing Page Anda
             </h3>
 
             <div className="mb-5 flex flex-wrap gap-3">
+
               <button
-                onClick={downloadHTML}
-                className="rounded-lg bg-emerald-500 px-5 py-3 font-bold text-white hover:bg-emerald-600"
+                onClick={downloadHtml}
+                className="rounded-lg bg-emerald-500 px-6 py-3 font-bold text-white hover:bg-emerald-600"
               >
                 Download HTML ↓
               </button>
 
               <button
                 onClick={openInNewTab}
-                className="rounded-lg border border-emerald-500 px-5 py-3 font-bold text-emerald-400 hover:bg-emerald-900"
+                className="rounded-lg border border-emerald-500 px-6 py-3 font-bold text-emerald-400 hover:bg-emerald-900"
               >
                 Buka Landing Page ↗
               </button>
+
             </div>
 
             <iframe
