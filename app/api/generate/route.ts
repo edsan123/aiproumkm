@@ -1,30 +1,41 @@
 
-
 import { NextResponse } from "next/server";
 
-const MODEL = "gemini-3.5-flash-lite";
+export const runtime = "nodejs";
 
-const MAX_RETRIES = 3;
+type UploadedImage = {
+  name: string;
+  dataUrl: string;
+  mimeType: string;
+};
 
-const sleep = (ms: number) =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[char];
+  });
+}
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const prompt = body?.prompt;
+    const { prompt, images = [] } = await request.json();
 
-    // Validasi input
-    if (typeof prompt !== "string" || !prompt.trim()) {
+    if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
       return NextResponse.json(
-        { success: false, error: "Deskripsi bisnis harus diisi." },
+        { error: "Deskripsi bisnis harus diisi." },
         { status: 400 }
       );
     }
 
-    if (prompt.length > 15000) {
+    if (!Array.isArray(images) || images.length > 5) {
       return NextResponse.json(
-        { success: false, error: "Deskripsi terlalu panjang. Maksimal 15.000 karakter." },
+        { error: "Maksimal 5 gambar diperbolehkan." },
         { status: 400 }
       );
     }
@@ -33,174 +44,203 @@ export async function POST(request: Request) {
 
     if (!apiKey) {
       return NextResponse.json(
-        { success: false, error: "GEMINI_API_KEY belum tersedia." },
+        { error: "GEMINI_API_KEY belum tersedia di Vercel." },
         { status: 500 }
       );
     }
 
-    const url =
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+    const model = "gemini-3.5-flash-lite";
 
-    const requestBody = {
-      systemInstruction: {
-        parts: [{
-          text: `Anda adalah ahli pembuat landing page profesional.
+    const parts: Array<Record<string, unknown>> = [];
 
-Buat landing page bisnis menggunakan HTML5 lengkap.
+    // Instruksi untuk membuat landing page
+    parts.push({
+      text: `
+Anda adalah ahli desain website dan landing page profesional.
 
-Ketentuan:
-1. Gunakan Bootstrap 5 melalui CDN.
-2. Gunakan Font Awesome.
-3. Gunakan CSS internal.
-4. Gunakan JavaScript jika diperlukan.
-5. Desain modern, profesional dan responsif.
-6. Gunakan gambar Unsplash yang relevan.
-7. Buat headline yang menarik.
-8. Sertakan deskripsi produk atau bisnis.
-9. Sertakan layanan dan keunggulan.
-10. Sertakan CTA (Call To Action).
-11. Gunakan copywriting pemasaran yang persuasif.
-12. Pastikan tampilan cocok untuk HP, tablet dan desktop.
+Buat landing page bisnis berdasarkan deskripsi berikut:
 
-Kembalikan hanya kode HTML lengkap.
-Jangan gunakan markdown atau penjelasan di luar HTML.`
-        }]
-      },
-      contents: [{
-        role: "user",
-        parts: [{ text: prompt.trim() }]
-      }],
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 8192
-      }
-    };
+${prompt}
 
-    let response: Response | null = null;
-    let data: any = null;
+ATURAN DESAIN:
+1. Buat HTML lengkap, mulai dari <!DOCTYPE html>.
+2. Gunakan CSS internal di dalam tag <style>.
+3. Desain profesional, modern, responsif untuk HP dan desktop.
+4. Gunakan warna dan gaya sesuai karakter bisnis.
+5. Sertakan headline, deskripsi, layanan, keunggulan,
+   testimoni contoh yang diberi label ilustrasi, dan CTA.
+6. Gunakan tombol WhatsApp jika relevan.
+7. Jangan menggunakan framework eksternal.
+8. Jangan menggunakan gambar dari Unsplash atau URL luar.
+9. Gunakan gambar yang diberikan sebagai input.
+10. Jangan mengarang alamat, nomor telepon, harga,
+    sertifikasi, atau testimoni nyata.
 
-    // Retry otomatis untuk gangguan sementara
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      try {
-        response = await fetch(url, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey
-          },
-          body: JSON.stringify(requestBody),
-          signal: AbortSignal.timeout(90000)
-        });
+ATURAN GAMBAR:
+${images.length > 0
+  ? images.map((_: UploadedImage, i: number) =>
+      `Gambar ${i + 1} wajib digunakan dengan format src="{{IMAGE_${i + 1}}}".`
+    ).join("\n")
+  : "Tidak ada gambar yang diunggah. Buat desain tanpa gambar eksternal."}
 
-        data = await response.json();
+PENTING:
+- Gunakan placeholder gambar persis seperti instruksi.
+- Jangan mengubah nama placeholder.
+- Hasil harus berupa HTML lengkap.
+- Kembalikan kode HTML saja tanpa Markdown.
+      `,
+    });
 
-        // Berhasil
-        if (response.ok) break;
-
-        // Hanya ulangi gangguan sementara
-        const retryable = [429, 500, 502, 503, 504];
-
-        if (
-          !retryable.includes(response.status) ||
-          attempt === MAX_RETRIES
-        ) {
-          break;
-        }
-
-        const retryAfter = Number(
-          response.headers.get("Retry-After")
+    // Validasi dan kirim gambar ke Gemini
+    for (const image of images as UploadedImage[]) {
+      if (
+        !image.dataUrl ||
+        !["image/webp", "image/png", "image/jpeg"].includes(image.mimeType)
+      ) {
+        return NextResponse.json(
+          { error: "Format gambar tidak valid." },
+          { status: 400 }
         );
-
-        const delay = Number.isFinite(retryAfter) && retryAfter > 0
-          ? Math.min(retryAfter * 1000, 15000)
-          : Math.min(1500 * Math.pow(2, attempt), 10000);
-
-        await sleep(delay);
-
-      } catch (error) {
-        if (attempt === MAX_RETRIES) {
-          throw error;
-        }
-
-        await sleep(Math.min(1500 * Math.pow(2, attempt), 10000));
       }
+
+      const prefix = `data:${image.mimeType};base64,`;
+
+      if (!image.dataUrl.startsWith(prefix)) {
+        return NextResponse.json(
+          { error: "Data gambar tidak valid." },
+          { status: 400 }
+        );
+      }
+
+      const base64 = image.dataUrl.slice(prefix.length);
+
+      if (
+        !/^[A-Za-z0-9+/]*={0,2}$/.test(base64) ||
+        base64.length > 700000
+      ) {
+        return NextResponse.json(
+          { error: "Ukuran atau isi gambar tidak valid." },
+          { status: 400 }
+        );
+      }
+
+      parts.push({
+        inlineData: {
+          mimeType: image.mimeType,
+          data: base64,
+        },
+      });
     }
 
-    if (!response || !response.ok) {
-      const status = response?.status || 503;
-
-      console.error("Gemini API Error:", {
-        status,
-        message: data?.error?.message || "Tidak ada detail error"
-      });
-
-      let message = data?.error?.message || "Gagal menghubungi Gemini.";
-
-      if (status === 429) {
-        message = "Kuota atau batas permintaan Gemini tercapai. Periksa penggunaan API Anda.";
-      } else if (status === 503) {
-        message = "Server AI sedang sibuk. Silakan coba kembali beberapa saat lagi.";
-      } else if (status === 400 || status === 404) {
-        message = data?.error?.message || "Model atau format permintaan tidak valid.";
-      } else if (status === 403) {
-        message = "Akses API ditolak. Periksa konfigurasi API Key dan izin proyek.";
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts,
+            },
+          ],
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 8192,
+          },
+        }),
       }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      console.error("Gemini API:", data);
 
       return NextResponse.json(
-        { success: false, error: message },
-        { status: [400, 403, 404, 429].includes(status) ? status : 503 }
+        {
+          error:
+            data.error?.message ||
+            "Gagal menghubungi Gemini API.",
+        },
+        { status: response.status }
       );
     }
 
-    // Ambil hasil HTML
-    const candidate = data?.candidates?.[0];
-
-    let html = candidate?.content?.parts
+    let html = data.candidates?.[0]?.content?.parts
       ?.map((part: { text?: string }) => part.text || "")
       .join("")
       .trim();
 
     if (!html) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "AI tidak menghasilkan HTML. Silakan coba lagi."
-        },
+        { error: "Gemini tidak menghasilkan HTML." },
         { status: 500 }
       );
     }
 
-    // Bersihkan markdown fence jika muncul
+    // Bersihkan Markdown jika AI masih menggunakannya
     html = html
       .replace(/^```html\s*/i, "")
       .replace(/^```\s*/i, "")
       .replace(/\s*```$/, "")
       .trim();
 
-    if (!html.toLowerCase().includes("<html")) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Hasil AI bukan dokumen HTML lengkap."
-        },
-        { status: 500 }
-      );
+    // Tanamkan gambar Base64 ke dalam HTML
+    const unusedImages: string[] = [];
+
+    (images as UploadedImage[]).forEach((image, index) => {
+      const placeholder = `{{IMAGE_${index + 1}}}`;
+
+      if (html.includes(placeholder)) {
+        html = html.split(placeholder).join(image.dataUrl);
+      } else {
+        unusedImages.push(
+          `<img src="${image.dataUrl}" alt="${escapeHtml(image.name)}" loading="lazy">`
+        );
+      }
+    });
+
+    // Jika AI tidak memakai semua gambar, tambahkan galeri otomatis
+    if (unusedImages.length > 0) {
+      const gallery = `
+        <section style="padding:50px 20px;background:#f8fafc;text-align:center">
+          <h2 style="margin-bottom:25px">Galeri Produk dan Bisnis</h2>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px;max-width:1100px;margin:auto">
+            ${unusedImages.map(
+              (img) => `
+                <div style="overflow:hidden;border-radius:12px">
+                  ${img.replace(
+                    'loading="lazy"',
+                    'style="width:100%;height:250px;object-fit:cover" loading="lazy"'
+                  )}
+                </div>
+              `
+            ).join("")}
+          </div>
+        </section>
+      `;
+
+      if (html.includes("</body>")) {
+        html = html.replace("</body>", `${gallery}</body>`);
+      } else {
+        html += gallery;
+      }
     }
 
     return NextResponse.json({
       success: true,
       html,
-      model: MODEL
     });
 
   } catch (error) {
-    console.error("Server Error:", error);
+    console.error("Generate API Error:", error);
 
     return NextResponse.json(
-      {
-        success: false,
-        error: "Terjadi kesalahan server atau koneksi timeout. Silakan coba lagi."
-      },
+      { error: "Terjadi kesalahan pada server." },
       { status: 500 }
     );
   }
